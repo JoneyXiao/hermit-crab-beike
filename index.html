@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>寄居蟹·贝壳 · 页面宠物</title>
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./css/style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/three.module.js",
+      "three/addons/": "./vendor/three/addons/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <audio id="bgm" loop preload="auto" src="./assets/carefree.mp3"></audio>
+  <div class="app">
+    <header>
+      <h1>🦀 寄居蟹·贝壳 <span class="sub">3D 页面宠物</span></h1>
+      <div class="head-actions">
+        <button type="button" id="btnMusic" aria-pressed="false">🎵 开启音乐</button>
+        <div class="mood-tag" id="moodTag">正在散步</div>
+      </div>
+    </header>
+
+    <div class="stage" id="stage">
+      <canvas id="view" aria-label="贝壳的立体沙滩"></canvas>
+      <div class="world-label home" id="lblHome">贝壳的家</div>
+      <div class="world-label" id="lblFood">食物</div>
+      <div class="world-label" id="lblWater">水塘</div>
+      <div class="zzz" id="zzz" aria-hidden="true"><span>z</span><span>Z</span></div>
+      <div class="bubble" id="bubble"></div>
+      <div class="toast" id="toast"></div>
+      <div class="fx-layer" id="fxLayer"></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat s-full"><div class="lab"><span>🍚 饱食</span><span id="vFull">80</span></div><div class="bar"><i id="bFull"></i></div></div>
+      <div class="stat s-water"><div class="lab"><span>💧 水分</span><span id="vWater">80</span></div><div class="bar"><i id="bWater"></i></div></div>
+      <div class="stat s-energy"><div class="lab"><span>⚡ 精力</span><span id="vEnergy">80</span></div><div class="bar"><i id="bEnergy"></i></div></div>
+      <div class="stat s-mood"><div class="lab"><span>💗 心情</span><span id="vMood">80</span></div><div class="bar"><i id="bMood"></i></div></div>
+    </div>
+
+    <div class="panel">
+      <div class="btns">
+        <button class="pri" id="btnFeed" type="button">🍚 喂食</button>
+        <button id="btnWater" type="button">💧 倒水</button>
+        <button id="btnTask" type="button">📋 布置任务</button>
+        <button id="btnPlay" type="button">🎈 一起玩</button>
+        <button id="btnPet" type="button">🤚 摸摸它</button>
+        <button class="pink" id="btnHome" type="button">🏠 叫它回家</button>
+      </div>
+      <div class="taskline">当前任务：<b id="taskText">暂时没有任务</b><span id="taskCount"></span></div>
+    </div>
+
+    <div class="panel chat">
+      <h2>💬 和贝壳聊天</h2>
+      <div class="log" id="log"></div>
+      <div class="chips" id="chips"></div>
+      <div class="inputrow">
+        <input id="chatInput" maxlength="60" placeholder="对贝壳说点什么…" autocomplete="off">
+        <button class="pri" id="btnSend" type="button">发送</button>
+      </div>
+      <div class="hint">背景音乐：Carefree，Kevin MacLeod（incompetech.com），CC BY 4.0。</div>
+      <div class="hint">贝壳会自己在立体沙滩上生活，也会主动找你说话。点沙滩可以叫它过去，点它可以摸摸头。</div>
+    </div>
+  </div>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
