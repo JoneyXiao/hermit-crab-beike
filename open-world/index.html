@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>贝壳的沙滩</title>
+    <link rel="stylesheet" href="./css/style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three.module.min.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <div id="hud">
+      <div class="top-bar">
+        <div class="place">贝壳的沙滩</div>
+        <div id="quest" class="quest">去家门口取信</div>
+        <div id="count" class="count">已送达 0 封</div>
+      </div>
+
+      <div id="speech" class="speech hidden">
+        <div class="speech-name">贝壳</div>
+        <div id="speech-text" class="speech-text"></div>
+      </div>
+
+      <div id="hint" class="hint">方向键或 WASD 走路，也可以点地面。手机用左下摇杆。</div>
+
+      <button id="action" class="action hidden" type="button">取信</button>
+
+      <div id="stick" class="stick" aria-hidden="true">
+        <div id="stick-knob" class="stick-knob"></div>
+      </div>
+    </div>
+
+    <div id="loading" class="loading">沙滩正在铺开…</div>
+
+    <script type="module" src="./js/main.js"></script>
+  </body>
+</html>
