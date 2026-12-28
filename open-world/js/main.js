@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const canvas = document.getElementById("scene");
 const questEl = document.getElementById("quest");
@@ -51,12 +52,20 @@ const moveTarget = { active: false, x: 0, z: 0 };
 let renderer, scene, camera, clock;
 let sandMesh, waterMesh, foamMesh;
 let player, shadow, letterMesh, homeLetter;
+let modelRoot = null;
 let cameraYaw = 0.18;
 let cameraPitch = 0.42;
 let facing = 1;
 let walkPhase = 0;
 let bob = 0;
-let spriteAspect = 1.6;
+let modelFacing = 0;
+let mixer = null;
+let crawlAction = null;
+let crawlWeight = 0;
+let modelLoaded = false;
+let modelStats = null;
+const MODEL_SCALE = 0.62;
+const MODEL_GROUND_LIFT = 0.0;
 let ready = false;
 
 const colliders = [];
@@ -186,7 +195,11 @@ function addBeach() {
 
   const inland = new THREE.Mesh(new THREE.SphereGeometry(18, 20, 12), toon("#e4c48a"));
   inland.scale.set(1.6, 0.18, 0.7);
-  inland.position.set(-2, -1.4, 16);
+  // 原来的立绘关闭了深度测试，所以一直画在沙丘前面。换成 3D 模型后，
+  // 这颗内陆沙丘球会伸进沙滩（前缘约 z=3.4），把朝镜头走过来的贝壳挡住。
+  // 所以把沙丘整体下沉，让它在可行走范围（z<=11.2）内都低于沙面，
+  // 沙滩外缘仍由它托住，不会露出天空。
+  inland.position.set(-2, -3.1, 16);
   scene.add(inland);
 }
 
@@ -503,38 +516,81 @@ function nearAny(x, z, pad) {
 }
 
 function loadPlayer() {
-  const loader = new THREE.TextureLoader();
+  player = new THREE.Group();
+  player.position.set(START.x, 0, START.z);
+  scene.add(player);
+
+  shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(1.0, 24),
+    new THREE.MeshBasicMaterial({ color: "#c4a06a", transparent: true, opacity: 0.35, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.scale.set(1.35, 1.05, 1);
+  shadow.position.set(START.x, 0.04, START.z);
+  scene.add(shadow);
+
+  letterMesh = makeEnvelope();
+  letterMesh.visible = false;
+  scene.add(letterMesh);
+
+  const loader = new GLTFLoader();
   loader.load(
-    "./assets/beike.png",
-    (tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 4;
-      spriteAspect = tex.image.width / tex.image.height;
-      const height = 1.85;
-      const mat = new THREE.SpriteMaterial({
-        map: tex,
-        transparent: true,
-        depthWrite: false,
-        depthTest: false,
+    "./assets/beike_rigged.glb",
+    (gltf) => {
+      const model = gltf.scene;
+      let meshes = 0;
+      let skinned = 0;
+      let colored = 0;
+      let lines = 0;
+      model.traverse((obj) => {
+        if (!obj.isMesh) return;
+        meshes += 1;
+        if (obj.isSkinnedMesh) skinned += 1;
+        if (/_line$/.test(obj.name)) lines += 1;
+        obj.castShadow = !/_line$/.test(obj.name);
+        obj.receiveShadow = false;
+        obj.frustumCulled = false;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of mats) {
+          if (!mat) continue;
+          if (obj.geometry.attributes.color) {
+            mat.vertexColors = true;
+            colored += 1;
+          }
+          // watercolor 材质带 0.14 的灰色自发光，在 three.js 的光照下会把顶点色冲淡发灰。
+          // 只在显示时关掉这份自发光，模型文件本身不改。描边和高光的自发光保留。
+          if (mat.name === "watercolor" && mat.emissive) mat.emissive.setRGB(0, 0, 0);
+          mat.needsUpdate = true;
+        }
       });
-      player = new THREE.Sprite(mat);
-      player.scale.set(height * spriteAspect, height, 1);
-      player.center.set(0.5, 0.04);
-      player.position.set(START.x, 0, START.z);
-      player.renderOrder = 3;
-      scene.add(player);
 
-      shadow = new THREE.Mesh(
-        new THREE.CircleGeometry(0.85, 20),
-        new THREE.MeshBasicMaterial({ color: "#c4a06a", transparent: true, opacity: 0.35, depthWrite: false })
-      );
-      shadow.rotation.x = -Math.PI / 2;
-      shadow.position.set(START.x, 0.04, START.z);
-      scene.add(shadow);
+      // 模型在 glTF 里面朝 +Z。外层 player 负责位置，内层 model 负责朝向和比例。
+      model.scale.setScalar(MODEL_SCALE);
+      model.position.y = MODEL_GROUND_LIFT;
+      player.add(model);
+      modelRoot = model;
 
-      letterMesh = makeEnvelope();
-      letterMesh.visible = false;
-      scene.add(letterMesh);
+      mixer = new THREE.AnimationMixer(model);
+      const clip = THREE.AnimationClip.findByName(gltf.animations, "crawl") || gltf.animations[0];
+      if (clip) {
+        crawlAction = mixer.clipAction(clip);
+        crawlAction.setLoop(THREE.LoopRepeat, Infinity);
+        crawlAction.play();
+        crawlAction.setEffectiveWeight(0);
+        crawlAction.paused = true;
+      }
+      mixer.update(0);
+
+      window.__beikeModel = model;
+      window.__beikeGltf = gltf;
+      modelStats = {
+        meshes,
+        skinned,
+        colored,
+        lines,
+        animations: gltf.animations.map((a) => ({ name: a.name, duration: a.duration })),
+      };
+      modelLoaded = true;
 
       ready = true;
       loadingEl.classList.add("hidden");
@@ -542,8 +598,9 @@ function loadPlayer() {
       updateHud();
     },
     undefined,
-    () => {
-      loadingEl.textContent = "贝壳的图没加载出来。";
+    (err) => {
+      console.error(err);
+      loadingEl.textContent = "贝壳的模型没加载出来。";
     }
   );
 }
@@ -798,7 +855,11 @@ function animate() {
     }
     if (homeLetter) homeLetter.position.y = 1.15 + Math.sin(t * 2.4) * 0.06;
     if (letterMesh && letterMesh.visible) {
-      letterMesh.position.set(player.position.x + 1.72 * facing, 1.28 + bob, player.position.z + 0.55);
+      letterMesh.position.set(
+        player.position.x + Math.sin(modelFacing) * 1.35 + Math.cos(modelFacing) * 1.25 * facing,
+        1.45,
+        player.position.z + Math.cos(modelFacing) * 1.35 - Math.sin(modelFacing) * 1.25 * facing
+      );
       letterMesh.rotation.y = Math.sin(t * 2.2) * 0.25;
       letterMesh.scale.setScalar(1.15);
     }
@@ -857,17 +918,49 @@ function updatePlayer(dt, t) {
     walkPhase += dt * 2;
   }
 
-  bob = moving ? Math.abs(Math.sin(walkPhase)) * 0.18 : Math.sin(t * 2) * 0.025;
-  const squash = moving ? 1 + Math.sin(walkPhase) * 0.04 : 1;
-  const height = 1.85;
-  player.scale.set(height * spriteAspect * facing * (2 - squash), height * squash, 1);
-  player.material.rotation = moving ? Math.sin(walkPhase) * 0.05 * facing : 0;
-  player.position.y = bob;
+  bob = 0;
+  player.position.y = 0;
+
+  if (moving) {
+    const targetFacing = Math.atan2(vx, vz);
+    let delta = targetFacing - modelFacing;
+    delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+    modelFacing += delta * (1 - Math.pow(0.0005, dt));
+  }
+  if (modelRoot) modelRoot.rotation.y = modelFacing;
+
+  if (mixer && crawlAction) {
+    const targetWeight = moving ? 1 : 0;
+    // 起步约 0.15 秒进入爬行；停下后约 0.35 秒回到静止站姿，不再长时间停在半爬姿势。
+    if (moving) crawlWeight = Math.min(1, crawlWeight + dt / 0.15);
+    else crawlWeight = Math.max(0, crawlWeight - dt / 0.35);
+    if (!moving && crawlWeight < 0.01) crawlWeight = 0;
+    crawlAction.paused = false;
+    crawlAction.setEffectiveWeight(crawlWeight);
+    // 权重为 0 时混合器会回到绑定姿势（静止站姿），所以停下后是自然站立。
+    mixer.update(moving || crawlWeight > 0 ? dt : 0);
+    if (crawlWeight === 0) crawlAction.paused = true;
+  }
 
   shadow.position.x = player.position.x;
   shadow.position.z = player.position.z;
-  shadow.scale.setScalar(moving ? 1 - bob * 0.8 : 1);
 }
+
+// 本地预览用的只读状态，方便核对模型和任务进度。
+window.__beikeDebug = () => ({
+  ready,
+  modelLoaded,
+  modelStats,
+  phase: state.phase,
+  delivered: state.delivered,
+  carrying: state.carrying,
+  position: player ? { x: player.position.x, y: player.position.y, z: player.position.z } : null,
+  facing: modelFacing,
+  crawlWeight,
+  crawlTime: crawlAction ? crawlAction.time : null,
+  crawlRunning: crawlAction ? crawlAction.isRunning() : null,
+});
+
 
 function clearPoint(x, z) {
   let nx = THREE.MathUtils.clamp(x, BEACH.minX, BEACH.maxX);
